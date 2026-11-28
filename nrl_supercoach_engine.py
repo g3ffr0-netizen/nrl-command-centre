@@ -668,3 +668,11 @@ def save_workspace_state(state: Dict[str, Any], path: Path = DEFAULT_STATE_FILE)
         except OSError:
             pass
         raise
+
+
+if __name__ == "__main__":
+    try:
+        from nrl_app import main as _run_streamlit_app
+    except ImportError:
+        from apex_file_utility import main as _run_streamlit_app
+    _run_streamlit_app()
