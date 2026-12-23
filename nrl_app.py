@@ -47,7 +47,11 @@ def render_save_widget(default_filename: str, data_content: str, file_extension:
 
 
 def _is_cloud_env() -> bool:
-    return bool(os.environ.get("STREAMLIT_SHARING_MODE") or os.environ.get("STREAMLIT_CLOUD"))
+    return bool(
+        os.environ.get("STREAMLIT_SHARING_MODE")
+        or os.environ.get("STREAMLIT_CLOUD")
+        or os.environ.get("K_SERVICE")
+    )
 
 
 def _init_state() -> None:
