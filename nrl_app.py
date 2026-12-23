@@ -63,6 +63,11 @@ def _init_state() -> None:
         )
     if "sc_editor_ver" not in st.session_state:
         st.session_state.sc_editor_ver = 0
+    if "input_editor_ver" not in st.session_state:
+        st.session_state.input_editor_ver = 0
+    if "player_pool" not in st.session_state.nrl_state:
+        parsed_init = eng.parse_weekly_csv(st.session_state.nrl_state.get("weekly_csv") or eng.SAMPLE_WEEKLY_CSV)
+        st.session_state.nrl_state["player_pool"] = parsed_init["players"]
 
 
 def _save() -> None:
@@ -78,6 +83,10 @@ def _bump_editor() -> None:
     st.session_state.sc_editor_ver = int(st.session_state.get("sc_editor_ver", 0)) + 1
 
 
+def _bump_input_editors() -> None:
+    st.session_state.input_editor_ver = int(st.session_state.get("input_editor_ver", 0)) + 1
+
+
 def main() -> None:
     st.set_page_config(page_title="NRL Weekly Command Centre", page_icon="🏉", layout="wide")
     _init_state()
@@ -90,13 +99,92 @@ def main() -> None:
     # ------------------------------------------------------------------ Sidebar
     with st.sidebar:
         st.header("Round & Bankroll")
+        st.caption("Quick Bankroll Presets")
+        p1, p2, p3 = st.columns(3)
+        if p1.button("$5", width="stretch", help="Casual $5 punter (20% cap = $1 max/game)"):
+            state["settings"] = eng.sanitize_settings({**cfg, "bankroll": 5.0, "kelly_fraction": 0.20, "max_bet_pct": 20.0, "max_bet_dollar": 0.0, "min_edge_pct": 2.0})
+            _save()
+            st.rerun()
+        if p2.button("$50", width="stretch", help="Weekend $50 punter (10% cap = $5 max/game)"):
+            state["settings"] = eng.sanitize_settings({**cfg, "bankroll": 50.0, "kelly_fraction": 0.15, "max_bet_pct": 10.0, "max_bet_dollar": 0.0, "min_edge_pct": 2.0})
+            _save()
+            st.rerun()
+        if p3.button("$1k", width="stretch", help="Standard $1,000 bankroll (0.10x Kelly, 2% cap = $20 max)"):
+            state["settings"] = eng.sanitize_settings({**cfg, "bankroll": 1000.0, "kelly_fraction": 0.10, "max_bet_pct": 2.0, "max_bet_dollar": 0.0, "min_edge_pct": 2.0})
+            _save()
+            st.rerun()
+
         current_round = int(st.number_input("NRL Round", min_value=1, max_value=27, value=int(cfg["current_round"]), step=1))
-        bankroll = float(st.number_input("Bankroll ($)", min_value=10.0, value=float(cfg["bankroll"]), step=100.0))
-        kelly_frac = float(st.slider("Kelly Multiplier", min_value=0.05, max_value=0.50, value=float(cfg["kelly_fraction"]), step=0.05))
-        max_bet_pct = float(st.slider("Max Bet Cap (%)", min_value=0.5, max_value=10.0, value=float(cfg["max_bet_pct"]), step=0.5))
-        max_bet_dollar = float(st.number_input("Optional $ Cap (0 = off)", min_value=0.0, value=float(cfg["max_bet_dollar"]), step=10.0))
-        min_edge_pct = float(st.slider("Min EV% Filter", min_value=0.0, max_value=15.0, value=float(cfg["min_edge_pct"]), step=0.5))
+        bankroll = float(
+            st.number_input(
+                "Bankroll ($)",
+                min_value=1.0,
+                value=float(cfg["bankroll"]),
+                step=5.0,
+                format="%.2f",
+                help="Scale all the way down to $1.00. Type any exact amount (e.g. 5, 20, 50, 1000).",
+            )
+        )
+        kelly_frac = float(
+            st.slider(
+                "Kelly Multiplier",
+                min_value=0.05,
+                max_value=0.50,
+                value=float(cfg["kelly_fraction"]),
+                step=0.05,
+                help="0.10x = conservative smooth growth (recommended). Higher = bigger bets & bigger swings.",
+            )
+        )
+        max_bet_pct = float(
+            st.slider(
+                "Max Bet Cap (%)",
+                min_value=0.5,
+                max_value=25.0,
+                value=float(cfg["max_bet_pct"]),
+                step=0.5,
+                help="Max % of bankroll on any single game. For small bankrolls ($5-$50), use 10%-20%.",
+            )
+        )
+        max_bet_dollar = float(
+            st.number_input(
+                "Optional $ Cap (0 = off)",
+                min_value=0.0,
+                value=float(cfg["max_bet_dollar"]),
+                step=1.0,
+                format="%.2f",
+                help="Hard dollar limit per bet (e.g. $5.00 max per game). Set 0 to use % cap only.",
+            )
+        )
+        min_edge_pct = float(
+            st.slider(
+                "Min EV% Filter",
+                min_value=0.0,
+                max_value=15.0,
+                value=float(cfg["min_edge_pct"]),
+                step=0.5,
+                help="Minimum expected value required before a bet is recommended. 2%-3% filters out noise.",
+            )
+        )
         salary_cap = int(st.number_input("SuperCoach Cap ($)", min_value=1_000_000, max_value=20_000_000, value=int(cfg["salary_cap"]), step=100_000))
+
+        eff_cap_d = bankroll * (max_bet_pct / 100.0)
+        if max_bet_dollar > 0:
+            eff_cap_d = min(eff_cap_d, max_bet_dollar)
+        st.info(
+            f"**Live Stake Limit:** Up to **${eff_cap_d:,.2f}** per game "
+            f"(triggers only when **EV > {min_edge_pct:.1f}%**)."
+        )
+
+        with st.expander("📖 How to Tune Sliders (Punter's Guide)"):
+            st.markdown(
+                """
+- **Bankroll ($1+):** Your total punting kitty. You can type `$1`, `$5`, `$20`, or `$1,000`.
+- **Small Bankroll Tip ($1–$50):** At `2%` cap on `$5`, max stake is only `$0.10`. Lift **Max Bet Cap (%)** to **`15–25%`** (or hit the **`$5`** preset above) so your stakes land cleanly in the `$1–$5` range.
+- **Kelly Multiplier (`0.05x–0.50x`):** Scales bet size to your edge. **`0.10x`** is the safe NRL sweet spot; **`0.20–0.25x`** is punchier; avoid `0.50x` unless you love big swings.
+- **Max Bet Cap (%) & $ Cap:** Hard safety brakes so one bad referee call can't blow up your weekend.
+- **Min EV% Filter:** Higher = fewer, stronger bets. **`2.0–3.0%`** for normal rounds, **`5.0%+`** for cherry-picking best value only.
+                """
+            )
 
         new_cfg = eng.sanitize_settings(
             {
@@ -124,6 +212,7 @@ def main() -> None:
         if st.button("🧹 Reset to Sample Round", width="stretch"):
             st.session_state.nrl_state = eng.default_workspace_state(include_sample_squad=True)
             _bump_editor()
+            _bump_input_editors()
             _save()
             st.rerun()
 
@@ -131,36 +220,143 @@ def main() -> None:
         ["📥 1. Weekly Input", "💰 2. Predictions & Bets", "🏆 3. SuperCoach Team"]
     )
 
-    # ================================================================== TAB 1: ONE SIMPLE WEEKLY INPUT
+    # ================================================================== TAB 1: EASY WEEKLY INPUT
     with tab_in:
-        st.subheader(f"Round {current_round} Weekly Data Input")
-        st.write("Upload or paste **one CSV** with `MATCH` rows (odds & win %) and `PLAYER` rows (price, breakeven, projected, byes). Hit the button below to generate both your **+EV Predictions** and your **Optimal SuperCoach Team**.")
+        st.subheader(f"Round {current_round} Teams, Odds & Players")
+        st.write(
+            "**Easiest way:** Edit the two tables below (click `+` at the bottom of a table to add rows) "
+            "or upload a `.csv` / `.json` file — then click **Build Predictions & Optimal SuperCoach Team**."
+        )
 
-        up_csv = st.file_uploader("Upload Weekly CSV (optional)", type=["csv"])
-        if up_csv is not None:
-            state["weekly_csv"] = up_csv.getvalue().decode("utf-8", errors="replace")
+        # 1. Smart File Uploader (auto-detects Combined CSV, Matches CSV, Players CSV, or Agent JSON)
+        up_file = st.file_uploader(
+            "📂 Upload Matches, Players, Combined CSV, or Agent JSON (optional)",
+            type=["csv", "json"],
+            help="Upload a Matches-only CSV, Players-only CSV, Combined Weekly CSV, or a future Agent JSON feed.",
+        )
+        if up_file is not None:
+            file_sig = f"{up_file.name}:{up_file.size}"
+            if st.session_state.get("last_uploaded_sig") != file_sig:
+                raw_text = up_file.getvalue().decode("utf-8", errors="replace")
+                parsed_up = (
+                    eng.parse_weekly_json(raw_text)
+                    if up_file.name.lower().endswith(".json")
+                    else eng.parse_weekly_csv(raw_text)
+                )
+                updated_parts = []
+                if parsed_up["matches"]:
+                    state["matches"] = parsed_up["matches"]
+                    updated_parts.append(f"{len(parsed_up['matches'])} matches")
+                if parsed_up["players"]:
+                    state["player_pool"] = parsed_up["players"]
+                    updated_parts.append(f"{len(parsed_up['players'])} players")
+                if updated_parts:
+                    state["weekly_csv"] = eng.export_weekly_csv(
+                        state.get("matches") or [], state.get("player_pool") or []
+                    )
+                    st.session_state.last_uploaded_sig = file_sig
+                    _bump_input_editors()
+                    _save()
+                    st.success(f"Loaded {' & '.join(updated_parts)} from `{up_file.name}`! Review below and hit Build.")
+                else:
+                    st.warning(f"No valid match or player rows found in `{up_file.name}`. Check column headers in the templates below.")
 
-        raw_csv = st.text_area(
-            "Weekly CSV Data (Matches + Players)",
-            value=state.get("weekly_csv", eng.SAMPLE_WEEKLY_CSV),
-            height=260,
+        # 2. Clean Interactive Tables (Matches + Players)
+        in_ver = st.session_state.input_editor_ver
+        st.markdown("#### 🏉 Matches & Odds")
+        matches_rows = state.get("matches") or []
+        df_matches_in = (
+            pd.DataFrame(matches_rows)[["matchup", "market", "selection", "odds", "win_prob_pct"]]
+            if matches_rows
+            else pd.DataFrame(columns=["matchup", "market", "selection", "odds", "win_prob_pct"])
+        )
+        edited_matches = st.data_editor(
+            df_matches_in,
+            num_rows="dynamic",
+            width="stretch",
+            column_config={
+                "matchup": st.column_config.TextColumn("Matchup (e.g. Panthers vs Storm)", required=True),
+                "market": st.column_config.SelectboxColumn("Market", options=list(eng.MARKET_TYPES), default="H2H"),
+                "selection": st.column_config.TextColumn("Selection (e.g. Panthers)", required=True),
+                "odds": st.column_config.NumberColumn("Decimal Odds", min_value=1.01, step=0.05, format="%.2f"),
+                "win_prob_pct": st.column_config.NumberColumn("Your Win %", min_value=1.0, max_value=99.0, step=1.0, format="%.1f%%"),
+            },
+            key=f"matches_input_editor_v{in_ver}",
+        )
+
+        st.markdown("#### 🏆 SuperCoach Player Pool")
+        player_rows = state.get("player_pool") or []
+        p_cols = ["position", "player", "team", "price", "breakeven", "projected", "bye_rounds"]
+        df_players_in = (
+            pd.DataFrame(player_rows)[p_cols]
+            if player_rows
+            else pd.DataFrame(columns=p_cols)
+        )
+        edited_players = st.data_editor(
+            df_players_in,
+            num_rows="dynamic",
+            width="stretch",
+            column_config={
+                "position": st.column_config.SelectboxColumn("Pos", options=list(eng.SC_POSITIONS), required=True),
+                "player": st.column_config.TextColumn("Player", required=True),
+                "team": st.column_config.SelectboxColumn("Team", options=list(eng.NRL_TEAMS)),
+                "price": st.column_config.NumberColumn("Price ($)", min_value=0, step=10000, format="$%d"),
+                "breakeven": st.column_config.NumberColumn("BE", step=1),
+                "projected": st.column_config.NumberColumn("Proj Pts", min_value=0, step=1),
+                "bye_rounds": st.column_config.TextColumn("Byes (e.g. 12,15)"),
+            },
+            key=f"players_input_editor_v{in_ver}",
         )
 
         c_run, c_dl = st.columns([2, 1])
         if c_run.button("⚡ Build Predictions & Optimal SuperCoach Team", type="primary", width="stretch"):
-            parsed = eng.parse_weekly_csv(raw_csv)
-            state["weekly_csv"] = raw_csv
-            state["matches"] = parsed["matches"]
-            if parsed["players"]:
+            clean_matches = []
+            for r in edited_matches.to_dict(orient="records"):
+                mu = str(r.get("matchup") or "").strip()
+                sel = str(r.get("selection") or "").strip()
+                if not mu or not sel:
+                    continue
+                clean_matches.append(
+                    {
+                        "matchup": mu,
+                        "market": str(r.get("market") or "H2H").strip(),
+                        "selection": sel,
+                        "odds": eng._safe_float(r.get("odds"), 0.0),
+                        "win_prob_pct": eng._safe_float(r.get("win_prob_pct"), 0.0),
+                    }
+                )
+            clean_players = []
+            for r in edited_players.to_dict(orient="records"):
+                name = str(r.get("player") or "").strip()
+                pos = str(r.get("position") or "").strip().upper()
+                if not name or pos not in eng.SC_POSITIONS:
+                    continue
+                clean_players.append(
+                    {
+                        "position": pos,
+                        "player": name,
+                        "team": str(r.get("team") or "").strip(),
+                        "price": max(0, eng._safe_int(r.get("price"), 0)),
+                        "breakeven": eng._safe_int(r.get("breakeven"), 0),
+                        "projected": max(0.0, eng._safe_float(r.get("projected"), 0.0)),
+                        "bye_rounds": str(r.get("bye_rounds") or "").strip(),
+                        "role": "",
+                    }
+                )
+            state["matches"] = clean_matches
+            state["player_pool"] = clean_players
+            state["weekly_csv"] = eng.export_weekly_csv(clean_matches, clean_players)
+            if clean_players:
                 state["squad"] = eng.optimize_supercoach_team(
-                    parsed["players"],
+                    clean_players,
                     current_round=current_round,
                     salary_cap=salary_cap,
                 )
                 _bump_editor()
+            _bump_input_editors()
             _save()
             st.success(
-                f"Round {current_round} updated: {len(parsed['matches'])} matches scored & "
+                f"Round {current_round} updated: {len(clean_matches)} matches scored & "
                 f"{len(state['squad'])}-player SuperCoach squad optimized!"
             )
             st.rerun()
@@ -172,6 +368,55 @@ def main() -> None:
             mime="text/csv",
             width="stretch",
         )
+
+        # 3. Advanced / Agent Feed Expander (Raw CSV or JSON paste + clean templates)
+        with st.expander("🤖 Advanced: Raw CSV / Future Agent JSON Import & Templates"):
+            st.caption(
+                "Ready for automated weekly agents: upload or paste either a CSV (Matches, Players, or Combined) "
+                "or a JSON payload with `{\"matches\": [...], \"players\": [...]}`."
+            )
+            sample_json_str = json.dumps(
+                eng.parse_weekly_csv(eng.SAMPLE_WEEKLY_CSV), indent=2
+            )
+            t1, t2 = st.columns(2)
+            t1.download_button(
+                "📥 Download Agent JSON Template",
+                data=sample_json_str.encode("utf-8"),
+                file_name=f"nrl_round{current_round}_agent_template.json",
+                mime="application/json",
+                width="stretch",
+            )
+            matches_only_csv = "matchup,market,selection,odds,win_prob_pct\nPanthers vs Storm,H2H,Panthers,2.15,52.0\n"
+            t2.download_button(
+                "📥 Download Matches-Only CSV",
+                data=matches_only_csv.encode("utf-8"),
+                file_name="nrl_matches_template.csv",
+                mime="text/csv",
+                width="stretch",
+            )
+            raw_paste = st.text_area(
+                "Paste Combined CSV or Agent JSON",
+                value=state.get("weekly_csv", eng.SAMPLE_WEEKLY_CSV),
+                height=180,
+            )
+            if st.button("📥 Load Pasted CSV / JSON into Tables", width="stretch"):
+                stripped = (raw_paste or "").strip()
+                parsed_p = (
+                    eng.parse_weekly_json(stripped)
+                    if stripped.startswith("{")
+                    else eng.parse_weekly_csv(stripped)
+                )
+                if parsed_p["matches"]:
+                    state["matches"] = parsed_p["matches"]
+                if parsed_p["players"]:
+                    state["player_pool"] = parsed_p["players"]
+                state["weekly_csv"] = eng.export_weekly_csv(
+                    state.get("matches") or [], state.get("player_pool") or []
+                )
+                _bump_input_editors()
+                _save()
+                st.success(f"Imported {len(parsed_p['matches'])} matches & {len(parsed_p['players'])} players into the tables above.")
+                st.rerun()
 
     # ================================================================== TAB 2: PREDICTIONS & BET TRACKER
     with tab_pred:

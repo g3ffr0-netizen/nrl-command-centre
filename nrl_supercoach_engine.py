@@ -210,6 +210,106 @@ def parse_weekly_csv(raw_csv: str) -> Dict[str, List[Dict[str, Any]]]:
     return {"matches": matches, "players": players}
 
 
+def parse_weekly_json(raw_json: str) -> Dict[str, List[Dict[str, Any]]]:
+    """Parse an agent-ready JSON payload {'matches': [...], 'players': [...]} safely."""
+    matches: List[Dict[str, Any]] = []
+    players: List[Dict[str, Any]] = []
+    text = (raw_json or "").strip()
+    if not text:
+        return {"matches": matches, "players": players}
+    try:
+        data = json.loads(text)
+    except Exception:
+        return {"matches": matches, "players": players}
+    if not isinstance(data, dict):
+        return {"matches": matches, "players": players}
+
+    for row in data.get("matches") or []:
+        if not isinstance(row, dict):
+            continue
+        matchup = str(row.get("matchup") or "").strip()
+        selection = str(row.get("selection") or "").strip()
+        if not matchup or not selection:
+            continue
+        matches.append(
+            {
+                "matchup": matchup,
+                "market": str(row.get("market") or "H2H").strip(),
+                "selection": selection,
+                "odds": _safe_float(row.get("odds"), 0.0),
+                "win_prob_pct": _safe_float(row.get("win_prob_pct"), 0.0),
+            }
+        )
+
+    for row in data.get("players") or []:
+        if not isinstance(row, dict):
+            continue
+        name = str(row.get("player") or "").strip()
+        pos = str(row.get("position") or "").strip().upper()
+        if not name or pos not in SC_POSITIONS:
+            continue
+        players.append(
+            {
+                "position": pos,
+                "player": name,
+                "team": str(row.get("team") or "").strip(),
+                "price": max(0, _safe_int(row.get("price"), 0)),
+                "breakeven": _safe_int(row.get("breakeven"), 0),
+                "projected": max(0.0, _safe_float(row.get("projected"), 0.0)),
+                "bye_rounds": str(row.get("bye_rounds") or "").strip(),
+                "role": "",
+            }
+        )
+    return {"matches": matches, "players": players}
+
+
+def export_weekly_csv(
+    matches: Sequence[Dict[str, Any]],
+    players: Sequence[Dict[str, Any]],
+) -> str:
+    """Serialize matches and players back into the standard unified Weekly CSV format."""
+    buf = io.StringIO()
+    cols = [
+        "type", "matchup", "market", "selection", "odds", "win_prob_pct",
+        "position", "player", "team", "price", "breakeven", "projected", "bye_rounds",
+    ]
+    writer = csv.DictWriter(buf, fieldnames=cols)
+    writer.writeheader()
+    for m in matches:
+        matchup = str(m.get("matchup") or "").strip()
+        selection = str(m.get("selection") or "").strip()
+        if not matchup or not selection:
+            continue
+        writer.writerow(
+            {
+                "type": "MATCH",
+                "matchup": matchup,
+                "market": str(m.get("market") or "H2H").strip(),
+                "selection": selection,
+                "odds": _safe_float(m.get("odds"), 0.0),
+                "win_prob_pct": _safe_float(m.get("win_prob_pct"), 0.0),
+            }
+        )
+    for p in players:
+        name = str(p.get("player") or "").strip()
+        pos = str(p.get("position") or "").strip().upper()
+        if not name or pos not in SC_POSITIONS:
+            continue
+        writer.writerow(
+            {
+                "type": "PLAYER",
+                "position": pos,
+                "player": name,
+                "team": str(p.get("team") or "").strip(),
+                "price": max(0, _safe_int(p.get("price"), 0)),
+                "breakeven": _safe_int(p.get("breakeven"), 0),
+                "projected": max(0.0, _safe_float(p.get("projected"), 0.0)),
+                "bye_rounds": str(p.get("bye_rounds") or "").strip(),
+            }
+        )
+    return buf.getvalue()
+
+
 # ---------------------------------------------------------------------------
 # 2. NRL Betting Calculator & Weekly Predictions
 # ---------------------------------------------------------------------------
@@ -603,9 +703,9 @@ def sanitize_settings(raw: Dict[str, Any]) -> Dict[str, Any]:
         return max(lo, min(hi, v))
 
     return {
-        "bankroll": _clamp(_safe_float(raw.get("bankroll"), 1000.0), 10.0, 1_000_000.0),
+        "bankroll": _clamp(_safe_float(raw.get("bankroll"), 1000.0), 1.0, 1_000_000.0),
         "kelly_fraction": round(_clamp(_safe_float(raw.get("kelly_fraction"), 0.10), 0.05, 0.50) * 20) / 20,
-        "max_bet_pct": round(_clamp(_safe_float(raw.get("max_bet_pct"), 2.0), 0.5, 10.0) * 2) / 2,
+        "max_bet_pct": round(_clamp(_safe_float(raw.get("max_bet_pct"), 2.0), 0.5, 25.0) * 2) / 2,
         "max_bet_dollar": _clamp(_safe_float(raw.get("max_bet_dollar"), 0.0), 0.0, 100_000.0),
         "min_edge_pct": round(_clamp(_safe_float(raw.get("min_edge_pct"), 2.0), 0.0, 15.0) * 2) / 2,
         "current_round": max(1, min(27, _safe_int(raw.get("current_round"), 1))),
@@ -619,6 +719,7 @@ def default_workspace_state(*, include_sample_squad: bool = True) -> Dict[str, A
         "settings": sanitize_settings({}),
         "weekly_csv": SAMPLE_WEEKLY_CSV,
         "matches": parsed["matches"],
+        "player_pool": parsed["players"],
         "bets": [],
         "squad": [dict(p) for p in SAMPLE_SC_SQUAD] if include_sample_squad else [],
     }
@@ -641,6 +742,8 @@ def load_workspace_state(path: Path = DEFAULT_STATE_FILE) -> Dict[str, Any]:
             merged["weekly_csv"] = raw["weekly_csv"]
         if isinstance(raw.get("matches"), list):
             merged["matches"] = raw["matches"]
+        if isinstance(raw.get("player_pool"), list):
+            merged["player_pool"] = raw["player_pool"]
         if isinstance(raw.get("bets"), list):
             merged["bets"] = raw["bets"]
         if isinstance(raw.get("squad"), list):

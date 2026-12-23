@@ -91,6 +91,25 @@ class TestSuperCoachAndPersistence(unittest.TestCase):
             loaded2 = eng.load_workspace_state(path=p)
             self.assertEqual(loaded2["settings"]["bankroll"], 2500.0)
 
+    def test_small_bankroll_scaling_and_agent_json_roundtrip(self):
+        small_cfg = eng.sanitize_settings({"bankroll": 1.0, "max_bet_pct": 20.0})
+        self.assertEqual(small_cfg["bankroll"], 1.0)
+        self.assertEqual(small_cfg["max_bet_pct"], 20.0)
+        calc = eng.calculate_bet_metrics(2.50, 50.0, bankroll=5.0, kelly_fraction=0.20, max_bet_pct=20.0)
+        self.assertTrue(calc["is_plus_ev"])
+        self.assertGreater(calc["rec_stake"], 0.0)
+        self.assertLessEqual(calc["rec_stake"], 1.0)
+
+        sample = eng.parse_weekly_csv(eng.SAMPLE_WEEKLY_CSV)
+        agent_parsed = eng.parse_weekly_json(json.dumps(sample))
+        self.assertEqual(len(agent_parsed["matches"]), len(sample["matches"]))
+        self.assertEqual(len(agent_parsed["players"]), len(sample["players"]))
+
+        csv_back = eng.export_weekly_csv(agent_parsed["matches"], agent_parsed["players"])
+        reparsed = eng.parse_weekly_csv(csv_back)
+        self.assertEqual(len(reparsed["matches"]), len(sample["matches"]))
+        self.assertEqual(len(reparsed["players"]), len(sample["players"]))
+
 
 class TestStreamlitAppSmoke(unittest.TestCase):
     def test_apex_file_utility_renders_without_exception(self):
