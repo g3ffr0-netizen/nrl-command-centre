@@ -1,0 +1,16 @@
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+COPY scripts/requirements-agent.txt /app/scripts/requirements-agent.txt
+RUN pip install --no-cache-dir -r /app/scripts/requirements-agent.txt
+
+COPY nrl_supercoach_engine.py /app/nrl_supercoach_engine.py
+COPY data/ /app/data/
+COPY scripts/weekly_scout_agent.py /app/scripts/weekly_scout_agent.py
+
+ENTRYPOINT ["python", "scripts/weekly_scout_agent.py"]

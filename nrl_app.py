@@ -6,11 +6,16 @@ from __future__ import annotations
 import json
 import os
 import re
+import urllib.request
+from pathlib import Path
+from typing import Any, Dict, Optional
 
 import pandas as pd
 import streamlit as st
 
 import nrl_supercoach_engine as eng
+
+LOCAL_FEED_PATH = Path(__file__).resolve().parent / "data" / "latest_round.json"
 
 
 def render_save_widget(default_filename: str, data_content: str, file_extension: str = ".csv") -> None:
@@ -54,13 +59,89 @@ def _is_cloud_env() -> bool:
     )
 
 
+@st.cache_data(ttl=900, show_spinner=False)
+def _fetch_remote_feed(url: str) -> Optional[str]:
+    """Fetch remote latest_round.json with a strict 5-second timeout; never raises."""
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "nrl-command-centre/2027"},
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return resp.read().decode("utf-8", errors="replace")
+    except Exception:
+        return None
+
+
+def _build_state_from_feed(parsed: Dict[str, Any], *, origin: str) -> Dict[str, Any]:
+    """Build a full workspace state dict from a validated feed payload."""
+    base = eng.default_workspace_state(include_sample_squad=True)
+    matches = parsed.get("matches") or base["matches"]
+    players = parsed.get("players") or base["player_pool"]
+    round_num = parsed.get("round") or base["settings"]["current_round"]
+    settings = eng.sanitize_settings({**base["settings"], "current_round": round_num})
+    squad = (
+        eng.optimize_supercoach_team(
+            players,
+            current_round=settings["current_round"],
+            salary_cap=settings["salary_cap"],
+        )
+        if players
+        else base["squad"]
+    )
+    return {
+        "settings": settings,
+        "weekly_csv": eng.export_weekly_csv(matches, players),
+        "matches": matches,
+        "player_pool": players,
+        "bets": [],
+        "squad": squad,
+        "feed_meta": {
+            "round": settings["current_round"],
+            "updated_at": parsed.get("updated_at") or "Built-in default",
+            "source": parsed.get("source") or origin,
+            "notes": parsed.get("notes") or "",
+            "origin": origin,
+        },
+    }
+
+
+def _load_latest_feed() -> Dict[str, Any]:
+    """Auto-load weekly feed in strict fallback order: NRL_FEED_URL -> data/latest_round.json -> built-in defaults."""
+    remote_url = (os.environ.get("NRL_FEED_URL") or "").strip()
+    if remote_url:
+        raw_remote = _fetch_remote_feed(remote_url)
+        if raw_remote:
+            parsed_remote = eng.parse_weekly_json(raw_remote)
+            if parsed_remote["matches"] or parsed_remote["players"]:
+                return _build_state_from_feed(parsed_remote, origin="Remote Feed (NRL_FEED_URL)")
+
+    if LOCAL_FEED_PATH.exists():
+        try:
+            raw_local = LOCAL_FEED_PATH.read_text(encoding="utf-8")
+            parsed_local = eng.parse_weekly_json(raw_local)
+            if parsed_local["matches"] or parsed_local["players"]:
+                return _build_state_from_feed(parsed_local, origin="Local Seed (data/latest_round.json)")
+        except Exception:
+            pass
+
+    base = eng.default_workspace_state(include_sample_squad=True)
+    base["feed_meta"] = {
+        "round": base["settings"]["current_round"],
+        "updated_at": "Built-in default",
+        "source": "Built-in Sample Slate",
+        "notes": "",
+        "origin": "Built-in Fallback",
+    }
+    return base
+
+
 def _init_state() -> None:
     if "nrl_state" not in st.session_state:
-        st.session_state.nrl_state = (
-            eng.default_workspace_state(include_sample_squad=True)
-            if _is_cloud_env()
-            else eng.load_workspace_state()
-        )
+        if _is_cloud_env() or not eng.DEFAULT_STATE_FILE.exists():
+            st.session_state.nrl_state = _load_latest_feed()
+        else:
+            st.session_state.nrl_state = eng.load_workspace_state()
     if "sc_editor_ver" not in st.session_state:
         st.session_state.sc_editor_ver = 0
     if "input_editor_ver" not in st.session_state:
@@ -68,6 +149,15 @@ def _init_state() -> None:
     if "player_pool" not in st.session_state.nrl_state:
         parsed_init = eng.parse_weekly_csv(st.session_state.nrl_state.get("weekly_csv") or eng.SAMPLE_WEEKLY_CSV)
         st.session_state.nrl_state["player_pool"] = parsed_init["players"]
+    if "feed_meta" not in st.session_state.nrl_state:
+        fallback_feed = _load_latest_feed()
+        st.session_state.nrl_state["feed_meta"] = fallback_feed.get("feed_meta") or {
+            "round": st.session_state.nrl_state.get("settings", {}).get("current_round", 1),
+            "updated_at": "Local workspace",
+            "source": "Saved Local Session",
+            "notes": "",
+            "origin": "Local Session",
+        }
 
 
 def _save() -> None:
@@ -214,7 +304,8 @@ def main() -> None:
             width="stretch",
         )
         if st.button("🧹 Reset to Sample Round", width="stretch"):
-            st.session_state.nrl_state = eng.default_workspace_state(include_sample_squad=True)
+            _fetch_remote_feed.clear()
+            st.session_state.nrl_state = _load_latest_feed()
             _bump_editor()
             _bump_input_editors()
             _save()
@@ -227,6 +318,35 @@ def main() -> None:
     # ================================================================== TAB 1: EASY WEEKLY INPUT
     with tab_in:
         st.subheader(f"Round {current_round} Teams, Odds & Players")
+
+        # Compact Feed Status bar + Reload Latest Feed button
+        feed_meta = state.get("feed_meta") or {}
+        fs_col1, fs_col2 = st.columns([3.5, 1.2])
+        with fs_col1:
+            st.caption(
+                f"**Feed Status:** Round {feed_meta.get('round', current_round)} · "
+                f"Source: {feed_meta.get('source') or 'Built-in'} · "
+                f"Updated: `{feed_meta.get('updated_at') or 'N/A'}`"
+            )
+        with fs_col2:
+            if st.button("🔄 Reload Latest Feed", width="stretch"):
+                _fetch_remote_feed.clear()
+                reloaded = _load_latest_feed()
+                # Preserve user's bankroll & risk settings while refreshing round/feed data
+                reloaded["settings"] = eng.sanitize_settings(
+                    {**cfg, "current_round": reloaded["settings"]["current_round"]}
+                )
+                st.session_state.nrl_state = reloaded
+                _bump_editor()
+                _bump_input_editors()
+                _save()
+                st.rerun()
+
+        scout_notes = str(feed_meta.get("notes") or "").strip()
+        if scout_notes:
+            with st.expander("📝 Latest 2027 Scout Notes", expanded=False):
+                st.write(scout_notes)
+
         st.write(
             "**Easiest way:** Edit the two tables below (click `+` at the bottom of a table to add rows) "
             "or upload a `.csv` / `.json` file — then click **Build Predictions & Optimal Fantasy Squad**."
@@ -258,6 +378,14 @@ def main() -> None:
                     state["weekly_csv"] = eng.export_weekly_csv(
                         state.get("matches") or [], state.get("player_pool") or []
                     )
+                    if up_file.name.lower().endswith(".json"):
+                        state["feed_meta"] = {
+                            "round": parsed_up.get("round") or current_round,
+                            "updated_at": parsed_up.get("updated_at") or "Uploaded JSON",
+                            "source": parsed_up.get("source") or up_file.name,
+                            "notes": parsed_up.get("notes") or "",
+                            "origin": f"Uploaded ({up_file.name})",
+                        }
                     st.session_state.last_uploaded_sig = file_sig
                     _bump_input_editors()
                     _save()

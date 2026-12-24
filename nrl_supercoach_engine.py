@@ -42,6 +42,7 @@ SC_SLOT_LIMITS: Dict[str, int] = {
 }
 
 NRL_TEAMS = (
+    "Bears",
     "Broncos",
     "Bulldogs",
     "Cowboys",
@@ -60,6 +61,37 @@ NRL_TEAMS = (
     "Titans",
     "Warriors",
 )
+
+_TEAM_ALIASES: Dict[str, str] = {
+    **{t.lower(): t for t in NRL_TEAMS},
+    "perth bears": "Bears",
+    "wests tigers": "Tigers",
+    "manly sea eagles": "Sea Eagles",
+    "manly": "Sea Eagles",
+    "manly warringah sea eagles": "Sea Eagles",
+    "st george illawarra dragons": "Dragons",
+    "new zealand warriors": "Warriors",
+    "brisbane broncos": "Broncos",
+    "canterbury bulldogs": "Bulldogs",
+    "north queensland cowboys": "Cowboys",
+    "parramatta eels": "Eels",
+    "newcastle knights": "Knights",
+    "penrith panthers": "Panthers",
+    "south sydney rabbitohs": "Rabbitohs",
+    "canberra raiders": "Raiders",
+    "sydney roosters": "Roosters",
+    "cronulla sharks": "Sharks",
+    "melbourne storm": "Storm",
+    "gold coast titans": "Titans",
+}
+
+
+def normalize_team_name(raw: Any) -> str:
+    """Normalize team aliases (e.g. 'Perth Bears' -> 'Bears', 'Wests Tigers' -> 'Tigers')."""
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    return _TEAM_ALIASES.get(text.lower(), text)
 
 DEFAULT_SALARY_CAP = 11_700_000
 DEFAULT_STATE_FILE = Path(__file__).resolve().parent / ".nrl_supercoach_state.json"
@@ -199,7 +231,7 @@ def parse_weekly_csv(raw_csv: str) -> Dict[str, List[Dict[str, Any]]]:
                 {
                     "position": pos,
                     "player": name,
-                    "team": norm.get("team", ""),
+                    "team": normalize_team_name(norm.get("team", "")),
                     "price": max(0, _safe_int(norm.get("price"), 0)),
                     "breakeven": _safe_int(norm.get("breakeven"), 0),
                     "projected": max(0.0, _safe_float(norm.get("projected"), 0.0)),
@@ -210,19 +242,28 @@ def parse_weekly_csv(raw_csv: str) -> Dict[str, List[Dict[str, Any]]]:
     return {"matches": matches, "players": players}
 
 
-def parse_weekly_json(raw_json: str) -> Dict[str, List[Dict[str, Any]]]:
-    """Parse an agent-ready JSON payload {'matches': [...], 'players': [...]} safely."""
-    matches: List[Dict[str, Any]] = []
-    players: List[Dict[str, Any]] = []
+def parse_weekly_json(raw_json: str) -> Dict[str, Any]:
+    """Parse an agent-ready JSON payload {'matches': [...], 'players': [...]} plus optional metadata."""
+    empty: Dict[str, Any] = {
+        "matches": [],
+        "players": [],
+        "round": None,
+        "updated_at": "",
+        "source": "",
+        "notes": "",
+    }
     text = (raw_json or "").strip()
     if not text:
-        return {"matches": matches, "players": players}
+        return empty
     try:
         data = json.loads(text)
     except Exception:
-        return {"matches": matches, "players": players}
+        return empty
     if not isinstance(data, dict):
-        return {"matches": matches, "players": players}
+        return empty
+
+    matches: List[Dict[str, Any]] = []
+    players: List[Dict[str, Any]] = []
 
     for row in data.get("matches") or []:
         if not isinstance(row, dict):
@@ -252,7 +293,7 @@ def parse_weekly_json(raw_json: str) -> Dict[str, List[Dict[str, Any]]]:
             {
                 "position": pos,
                 "player": name,
-                "team": str(row.get("team") or "").strip(),
+                "team": normalize_team_name(row.get("team")),
                 "price": max(0, _safe_int(row.get("price"), 0)),
                 "breakeven": _safe_int(row.get("breakeven"), 0),
                 "projected": max(0.0, _safe_float(row.get("projected"), 0.0)),
@@ -260,7 +301,22 @@ def parse_weekly_json(raw_json: str) -> Dict[str, List[Dict[str, Any]]]:
                 "role": "",
             }
         )
-    return {"matches": matches, "players": players}
+
+    raw_round = data.get("round")
+    round_num: Optional[int] = None
+    if raw_round is not None and not isinstance(raw_round, bool):
+        r_val = _safe_int(raw_round, -1)
+        if 1 <= r_val <= 27:
+            round_num = r_val
+
+    return {
+        "matches": matches,
+        "players": players,
+        "round": round_num,
+        "updated_at": str(data.get("updated_at") or "").strip(),
+        "source": str(data.get("source") or "").strip(),
+        "notes": str(data.get("notes") or "").strip(),
+    }
 
 
 def export_weekly_csv(

@@ -110,6 +110,44 @@ class TestSuperCoachAndPersistence(unittest.TestCase):
         self.assertEqual(len(reparsed["matches"]), len(sample["matches"]))
         self.assertEqual(len(reparsed["players"]), len(sample["players"]))
 
+    def test_18_teams_perth_bears_aliases_and_2027_seed_feed(self):
+        self.assertEqual(len(eng.NRL_TEAMS), 18)
+        self.assertIn("Bears", eng.NRL_TEAMS)
+        self.assertEqual(eng.normalize_team_name("Perth Bears"), "Bears")
+        self.assertEqual(eng.normalize_team_name("Bears"), "Bears")
+        self.assertEqual(eng.normalize_team_name("Wests Tigers"), "Tigers")
+
+        feed_path = ROOT / "data" / "latest_round.json"
+        self.assertTrue(feed_path.exists(), "data/latest_round.json must exist")
+        parsed = eng.parse_weekly_json(feed_path.read_text(encoding="utf-8"))
+        self.assertEqual(parsed["round"], 1)
+        self.assertEqual(len(parsed["matches"]), 9)
+        self.assertGreaterEqual(len(parsed["players"]), 20)
+        bears_players = [p for p in parsed["players"] if p["team"] == "Bears"]
+        self.assertGreaterEqual(len(bears_players), 2)
+        self.assertTrue(parsed["updated_at"])
+        self.assertTrue(parsed["source"])
+        self.assertTrue(parsed["notes"])
+        self.assertNotIn("supercoach", parsed["notes"].lower())
+
+        # Backwards compatibility: plain JSON without metadata
+        plain = eng.parse_weekly_json(json.dumps({"matches": parsed["matches"][:1], "players": []}))
+        self.assertEqual(len(plain["matches"]), 1)
+        self.assertIsNone(plain["round"])
+        self.assertEqual(plain["notes"], "")
+
+    def test_scout_agent_fence_stripping_and_validation(self):
+        from scripts import weekly_scout_agent as agent
+
+        feed_raw = (ROOT / "data" / "latest_round.json").read_text(encoding="utf-8")
+        fenced = f"Here is the JSON:\n```json\n{feed_raw}\n```\n"
+        ok, msg, parsed = agent.validate_feed_json(fenced)
+        self.assertTrue(ok, msg)
+        self.assertEqual(len(parsed["matches"]), 9)
+
+        bad_ok, _, _ = agent.validate_feed_json("not json at all")
+        self.assertFalse(bad_ok)
+
 
 class TestStreamlitAppSmoke(unittest.TestCase):
     def test_apex_file_utility_renders_without_exception(self):

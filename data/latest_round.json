@@ -1,0 +1,94 @@
+{
+  "round": 1,
+  "updated_at": "2026-12-24T01:38:00Z",
+  "source": "2027 Round 1 Opening H2H Odds (Sportsbet, 24 Dec 2026)",
+  "notes": "Real 2027 NRL Round 1 opening H2H lines loaded (24 Dec 2026). Las Vegas opener Sun 28 Feb: Eels ($1.61) v Titans ($2.32) and Storm ($1.34) v Wests Tigers ($3.27). Historic Perth Bears debut Sun 7 Mar: Bears ($2.30) v Sea Eagles ($1.63). Futures context: Premiership favourites are Panthers ($6.00), Roosters ($7.00), Dolphins ($8.50), Storm ($9.00), and Rabbitohs ($9.50); Perth Bears are $2.00 Wooden Spoon favourites ($201 Premiership). Early value watches to test against team lists: Panthers ($1.98) at Knights ($1.86) and Rabbitohs ($1.92) at Raiders ($1.92). Win probabilities below are indicative pre-season estimates — adjust to your own ratings before staking.",
+  "matches": [
+    {
+      "matchup": "Eels vs Titans (Sun 28 Feb, Las Vegas)",
+      "market": "H2H",
+      "selection": "Eels",
+      "odds": 1.61,
+      "win_prob_pct": 59.0
+    },
+    {
+      "matchup": "Storm vs Wests Tigers (Sun 28 Feb, Las Vegas)",
+      "market": "H2H",
+      "selection": "Storm",
+      "odds": 1.34,
+      "win_prob_pct": 71.0
+    },
+    {
+      "matchup": "Roosters vs Broncos (Thu 4 Mar, Sydney)",
+      "market": "H2H",
+      "selection": "Roosters",
+      "odds": 1.48,
+      "win_prob_pct": 64.5
+    },
+    {
+      "matchup": "Warriors vs Bulldogs (Fri 5 Mar, Auckland)",
+      "market": "H2H",
+      "selection": "Warriors",
+      "odds": 1.44,
+      "win_prob_pct": 66.0
+    },
+    {
+      "matchup": "Dragons vs Cowboys (Fri 5 Mar, Kogarah)",
+      "market": "H2H",
+      "selection": "Dragons",
+      "odds": 1.80,
+      "win_prob_pct": 53.5
+    },
+    {
+      "matchup": "Dolphins vs Sharks (Sat 6 Mar, Redcliffe)",
+      "market": "H2H",
+      "selection": "Dolphins",
+      "odds": 1.52,
+      "win_prob_pct": 62.5
+    },
+    {
+      "matchup": "Knights vs Panthers (Sat 6 Mar, Newcastle)",
+      "market": "H2H",
+      "selection": "Panthers",
+      "odds": 1.98,
+      "win_prob_pct": 53.5
+    },
+    {
+      "matchup": "Bears vs Sea Eagles (Sun 7 Mar, Perth)",
+      "market": "H2H",
+      "selection": "Sea Eagles",
+      "odds": 1.63,
+      "win_prob_pct": 58.5
+    },
+    {
+      "matchup": "Raiders vs Rabbitohs (Sun 7 Mar, Canberra)",
+      "market": "H2H",
+      "selection": "Rabbitohs",
+      "odds": 1.92,
+      "win_prob_pct": 54.5
+    }
+  ],
+  "players": [
+    {"position": "HOK", "player": "Harry Grant", "team": "Storm", "price": 750000, "breakeven": 62, "projected": 75, "bye_rounds": "12,15"},
+    {"position": "HOK", "player": "Apisai Koroisau", "team": "Wests Tigers", "price": 620000, "breakeven": 54, "projected": 64, "bye_rounds": "13,16"},
+    {"position": "FRF", "player": "Payne Haas", "team": "Broncos", "price": 790000, "breakeven": 68, "projected": 79, "bye_rounds": "12,18"},
+    {"position": "FRF", "player": "Addin Fonua-Blake", "team": "Sharks", "price": 700000, "breakeven": 59, "projected": 68, "bye_rounds": "13,16"},
+    {"position": "FRF", "player": "Perth Bears Lead Prop (Pre-Season Est.)", "team": "Perth Bears", "price": 540000, "breakeven": 44, "projected": 58, "bye_rounds": "14,17"},
+    {"position": "2RF", "player": "Isaah Yeo", "team": "Panthers", "price": 720000, "breakeven": 60, "projected": 71, "bye_rounds": "12,15"},
+    {"position": "2RF", "player": "Angus Crichton", "team": "Roosters", "price": 730000, "breakeven": 64, "projected": 72, "bye_rounds": "13,17"},
+    {"position": "2RF", "player": "Eliesa Katoa", "team": "Storm", "price": 670000, "breakeven": 55, "projected": 69, "bye_rounds": "12,15"},
+    {"position": "2RF", "player": "David Fifita", "team": "Titans", "price": 680000, "breakeven": 60, "projected": 66, "bye_rounds": "14,17"},
+    {"position": "HLF", "player": "Nathan Cleary", "team": "Panthers", "price": 860000, "breakeven": 75, "projected": 88, "bye_rounds": "12,15"},
+    {"position": "HLF", "player": "Nicho Hynes", "team": "Sharks", "price": 760000, "breakeven": 69, "projected": 76, "bye_rounds": "13,16"},
+    {"position": "HLF", "player": "Jahrome Hughes", "team": "Storm", "price": 790000, "breakeven": 68, "projected": 78, "bye_rounds": "12,15"},
+    {"position": "HLF", "player": "Perth Bears Starting Half (Pre-Season Est.)", "team": "Bears", "price": 580000, "breakeven": 48, "projected": 62, "bye_rounds": "14,17"},
+    {"position": "CTR", "player": "Stephen Crichton", "team": "Bulldogs", "price": 650000, "breakeven": 52, "projected": 64, "bye_rounds": "14,17"},
+    {"position": "CTR", "player": "Herbie Farnworth", "team": "Dolphins", "price": 660000, "breakeven": 55, "projected": 65, "bye_rounds": "13,18"},
+    {"position": "CTR", "player": "Valentine Holmes", "team": "Dragons", "price": 610000, "breakeven": 49, "projected": 59, "bye_rounds": "14,16"},
+    {"position": "CTR", "player": "Bradman Best", "team": "Knights", "price": 600000, "breakeven": 47, "projected": 58, "bye_rounds": "12,17"},
+    {"position": "CTR", "player": "Perth Bears Strike Centre (Pre-Season Est.)", "team": "Bears", "price": 510000, "breakeven": 41, "projected": 55, "bye_rounds": "14,17"},
+    {"position": "FLB", "player": "Kalyn Ponga", "team": "Knights", "price": 790000, "breakeven": 64, "projected": 80, "bye_rounds": "12,17"},
+    {"position": "FLB", "player": "Scott Drinkwater", "team": "Cowboys", "price": 720000, "breakeven": 58, "projected": 71, "bye_rounds": "13,16"},
+    {"position": "FLB", "player": "Reece Walsh", "team": "Broncos", "price": 750000, "breakeven": 65, "projected": 74, "bye_rounds": "12,18"}
+  ]
+}
