@@ -94,7 +94,11 @@ def main() -> None:
     cfg = eng.sanitize_settings(state.get("settings") or {})
 
     st.title("🏉 NRL Weekly Command Centre")
-    st.caption("One simple Weekly CSV → Auto +EV Predictions (0.10x Kelly) & Optimal SuperCoach NRL Team")
+    st.caption("Weekly Odds & Projections → Auto +EV Predictions (Fractional Kelly) & Optimal Salary Cap Fantasy Squad")
+    st.info(
+        "**2027 Pre-Season Free Preview** — Test the sample slate or enter your own odds and player projections now. "
+        "Automated weekly round updates launch ahead of Round 1, 2027."
+    )
 
     # ------------------------------------------------------------------ Sidebar
     with st.sidebar:
@@ -165,7 +169,7 @@ def main() -> None:
                 help="Minimum expected value required before a bet is recommended. 2%-3% filters out noise.",
             )
         )
-        salary_cap = int(st.number_input("SuperCoach Cap ($)", min_value=1_000_000, max_value=20_000_000, value=int(cfg["salary_cap"]), step=100_000))
+        salary_cap = int(st.number_input("Salary Cap ($)", min_value=1_000_000, max_value=20_000_000, value=int(cfg["salary_cap"]), step=100_000))
 
         eff_cap_d = bankroll * (max_bet_pct / 100.0)
         if max_bet_dollar > 0:
@@ -217,7 +221,7 @@ def main() -> None:
             st.rerun()
 
     tab_in, tab_pred, tab_sc = st.tabs(
-        ["📥 1. Weekly Input", "💰 2. Predictions & Bets", "🏆 3. SuperCoach Team"]
+        ["📥 1. Weekly Input", "💰 2. Predictions & Bets", "🏆 3. Salary Cap Squad"]
     )
 
     # ================================================================== TAB 1: EASY WEEKLY INPUT
@@ -225,7 +229,7 @@ def main() -> None:
         st.subheader(f"Round {current_round} Teams, Odds & Players")
         st.write(
             "**Easiest way:** Edit the two tables below (click `+` at the bottom of a table to add rows) "
-            "or upload a `.csv` / `.json` file — then click **Build Predictions & Optimal SuperCoach Team**."
+            "or upload a `.csv` / `.json` file — then click **Build Predictions & Optimal Fantasy Squad**."
         )
 
         # 1. Smart File Uploader (auto-detects Combined CSV, Matches CSV, Players CSV, or Agent JSON)
@@ -284,7 +288,7 @@ def main() -> None:
             key=f"matches_input_editor_v{in_ver}",
         )
 
-        st.markdown("#### 🏆 SuperCoach Player Pool")
+        st.markdown("#### 🏆 Fantasy Player Pool")
         player_rows = state.get("player_pool") or []
         p_cols = ["position", "player", "team", "price", "breakeven", "projected", "bye_rounds"]
         df_players_in = (
@@ -309,7 +313,7 @@ def main() -> None:
         )
 
         c_run, c_dl = st.columns([2, 1])
-        if c_run.button("⚡ Build Predictions & Optimal SuperCoach Team", type="primary", width="stretch"):
+        if c_run.button("⚡ Build Predictions & Optimal Fantasy Squad", type="primary", width="stretch"):
             clean_matches = []
             for r in edited_matches.to_dict(orient="records"):
                 mu = str(r.get("matchup") or "").strip()
@@ -357,7 +361,7 @@ def main() -> None:
             _save()
             st.success(
                 f"Round {current_round} updated: {len(clean_matches)} matches scored & "
-                f"{len(state['squad'])}-player SuperCoach squad optimized!"
+                f"{len(state['squad'])}-player Fantasy squad optimized!"
             )
             st.rerun()
 
@@ -568,10 +572,15 @@ def main() -> None:
         act3.download_button(
             "📥 Export Saved Squad CSV",
             data=df_sq.to_csv(index=False).encode("utf-8"),
-            file_name=f"supercoach_nrl_squad_r{current_round}.csv",
+            file_name=f"fantasy_nrl_squad_r{current_round}.csv",
             mime="text/csv",
             width="stretch",
         )
+
+    st.divider()
+    st.caption(
+        "Independent simulation and analytics tool — not affiliated with, endorsed by, or connected to the NRL or any official fantasy competition."
+    )
 
 
 if __name__ == "__main__":
